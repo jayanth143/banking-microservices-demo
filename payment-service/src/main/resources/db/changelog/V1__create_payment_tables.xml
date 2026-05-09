@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.20.xsd">
+
+    <changeSet id="1" author="payment-service">
+        <createTable tableName="PAYMENTS">
+            <column name="PAYMENT_ID"          type="BIGINT" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="CUSTOMER_ID"         type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="REFERENCE_NUMBER"    type="VARCHAR(30)">
+                <constraints nullable="false" unique="true"/>
+            </column>
+            <column name="PAYMENT_TYPE"        type="VARCHAR(20)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="AMOUNT"              type="DECIMAL(15,2)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="CURRENCY"            type="VARCHAR(3)" defaultValue="INR"/>
+            <column name="SENDER_ACCOUNT"      type="VARCHAR(20)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="BENEFICIARY_ACCOUNT" type="VARCHAR(20)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="BENEFICIARY_IFSC"    type="VARCHAR(11)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="BENEFICIARY_NAME"    type="VARCHAR(100)"/>
+            <column name="PAN_NUMBER"          type="VARCHAR(10)"/>
+            <column name="STATUS"              type="VARCHAR(20)" defaultValue="PENDING"/>
+            <column name="INITIATED_AT"        type="TIMESTAMP" defaultValueComputed="CURRENT_TIMESTAMP"/>
+            <column name="COMPLETED_AT"        type="TIMESTAMP"/>
+        </createTable>
+
+        <createIndex tableName="PAYMENTS" indexName="idx_payment_customer">
+            <column name="CUSTOMER_ID"/>
+        </createIndex>
+        <createIndex tableName="PAYMENTS" indexName="idx_payment_status">
+            <column name="STATUS"/>
+        </createIndex>
+        <createIndex tableName="PAYMENTS" indexName="idx_payment_ifsc">
+            <column name="BENEFICIARY_IFSC"/>
+        </createIndex>
+        <createIndex tableName="PAYMENTS" indexName="idx_payment_type_status">
+            <column name="PAYMENT_TYPE"/>
+            <column name="STATUS"/>
+        </createIndex>
+    </changeSet>
+
+    <changeSet id="2" author="payment-service">
+        <createTable tableName="PAYMENT_AUDIT_LOG">
+            <column name="AUDIT_ID"    type="BIGINT" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="PAYMENT_ID"  type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="CUSTOMER_ID" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="AMOUNT"      type="DECIMAL(15,2)"/>
+            <column name="STATUS"      type="VARCHAR(20)"/>
+            <column name="AUDIT_TIME"  type="TIMESTAMP" defaultValueComputed="CURRENT_TIMESTAMP"/>
+            <column name="AUDIT_USER"  type="VARCHAR(50)" defaultValue="SYSTEM"/>
+        </createTable>
+
+        <createIndex tableName="PAYMENT_AUDIT_LOG" indexName="idx_audit_payment">
+            <column name="PAYMENT_ID"/>
+        </createIndex>
+        <createIndex tableName="PAYMENT_AUDIT_LOG" indexName="idx_audit_customer">
+            <column name="CUSTOMER_ID"/>
+        </createIndex>
+    </changeSet>
+
+    <changeSet id="3" author="payment-service">
+        <createTable tableName="BANK_BRANCHES">
+            <column name="BRANCH_ID"   type="BIGINT" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="IFSC_CODE"   type="VARCHAR(11)">
+                <constraints nullable="false" unique="true"/>
+            </column>
+            <column name="BANK_NAME"   type="VARCHAR(100)"/>
+            <column name="BRANCH_NAME" type="VARCHAR(100)"/>
+            <column name="CITY"        type="VARCHAR(50)"/>
+            <column name="STATE"       type="VARCHAR(50)"/>
+            <column name="ACTIVE"      type="BOOLEAN" defaultValueBoolean="true"/>
+        </createTable>
+
+        <createIndex tableName="BANK_BRANCHES" indexName="idx_branch_ifsc">
+            <column name="IFSC_CODE"/>
+        </createIndex>
+        <createIndex tableName="BANK_BRANCHES" indexName="idx_branch_city">
+            <column name="CITY"/>
+        </createIndex>
+    </changeSet>
+
+</databaseChangeLog>

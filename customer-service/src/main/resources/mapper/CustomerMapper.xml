@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="com.bank.customer.repository.CustomerMapper">
+
+    <resultMap id="CustomerResultMap" type="com.bank.customer.entity.Customer">
+        <id     property="customerId"    column="CUSTOMER_ID"/>
+        <result property="fullName"      column="FULL_NAME"/>
+        <result property="panNumber"     column="PAN_NUMBER"/>
+        <result property="mobileNumber"  column="MOBILE_NUMBER"/>
+        <result property="email"         column="EMAIL"/>
+        <result property="kycStatus"     column="KYC_STATUS"/>
+        <result property="creditScore"   column="CREDIT_SCORE"/>
+        <result property="customerType"  column="CUSTOMER_TYPE"/>
+    </resultMap>
+
+    <select id="findByPanNumber" resultMap="CustomerResultMap">
+        SELECT * FROM CUSTOMERS WHERE PAN_NUMBER = #{panNumber}
+    </select>
+
+    <select id="findByKycStatus" resultMap="CustomerResultMap">
+        SELECT * FROM CUSTOMERS WHERE KYC_STATUS = #{kycStatus}
+    </select>
+
+    <select id="findCustomersWithLoans" resultMap="CustomerResultMap">
+        SELECT DISTINCT C.*
+        FROM CUSTOMERS C
+        INNER JOIN LOAN_APPLICATIONS L ON C.CUSTOMER_ID = L.CUSTOMER_ID
+        WHERE L.STATUS = #{loanStatus}
+    </select>
+
+    <select id="findCustomersWithAccounts" resultMap="CustomerResultMap">
+        SELECT C.*
+        FROM CUSTOMERS C
+        INNER JOIN ACCOUNTS A ON C.CUSTOMER_ID = A.CUSTOMER_ID
+        WHERE A.ACCOUNT_STATUS = 'ACTIVE'
+        ORDER BY C.FULL_NAME
+    </select>
+
+    <select id="searchCustomers" resultMap="CustomerResultMap">
+        SELECT * FROM CUSTOMERS
+        <where>
+            <if test="city != null">AND CITY = #{city}</if>
+            <if test="customerType != null">AND CUSTOMER_TYPE = #{customerType}</if>
+            <if test="kycStatus != null">AND KYC_STATUS = #{kycStatus}</if>
+        </where>
+    </select>
+
+    <select id="getCustomerCreditSummary" resultType="map">
+        SELECT
+            C.CUSTOMER_ID,
+            C.FULL_NAME,
+            C.PAN_NUMBER,
+            C.CREDIT_SCORE,
+            COUNT(L.LOAN_ID)          AS TOTAL_LOANS,
+            SUM(L.LOAN_AMOUNT)        AS TOTAL_LOAN_AMOUNT,
+            COUNT(P.PAYMENT_ID)       AS TOTAL_PAYMENTS
+        FROM CUSTOMERS C
+        LEFT JOIN LOAN_APPLICATIONS L ON C.CUSTOMER_ID = L.CUSTOMER_ID
+        LEFT JOIN PAYMENTS P          ON C.CUSTOMER_ID = P.CUSTOMER_ID
+        WHERE C.CUSTOMER_ID = #{customerId}
+        GROUP BY C.CUSTOMER_ID, C.FULL_NAME, C.PAN_NUMBER, C.CREDIT_SCORE
+    </select>
+
+    <update id="updateKycStatus">
+        UPDATE CUSTOMERS
+        SET KYC_STATUS = #{kycStatus}
+        WHERE CUSTOMER_ID = #{customerId}
+    </update>
+
+</mapper>

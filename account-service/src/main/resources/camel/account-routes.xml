@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<routes xmlns="http://camel.apache.org/schema/spring">
+
+    <!-- Route 1: Daily interest calculation for savings accounts -->
+    <route id="dailyInterestCalculation">
+        <from uri="timer:interestCalc?period=86400000"/>
+        <to uri="sql:SELECT ACCOUNT_ID, BALANCE, ACCOUNT_TYPE FROM ACCOUNTS
+                  WHERE ACCOUNT_TYPE IN ('SAVINGS', 'FD')
+                  AND STATUS = 'ACTIVE'
+                  AND BALANCE > 0"/>
+        <split>
+            <simple>${body}</simple>
+            <to uri="direct:applyInterest"/>
+        </split>
+        <log message="Daily interest applied to ${header.CamelSqlRowCount} accounts"/>
+    </route>
+
+    <!-- Route 2: Apply interest and update balance -->
+    <route id="applyInterestRoute">
+        <from uri="direct:applyInterest"/>
+        <choice>
+            <when>
+                <simple>${body[ACCOUNT_TYPE]} == 'SAVINGS'</simple>
+                <to uri="sql:UPDATE ACCOUNTS SET BALANCE = BALANCE * 1.00012
+                          WHERE ACCOUNT_ID = :#${body[ACCOUNT_ID]}"/>
+            </when>
+            <otherwise>
+                <to uri="sql:UPDATE ACCOUNTS SET BALANCE = BALANCE * 1.00019
+                          WHERE ACCOUNT_ID = :#${body[ACCOUNT_ID]}"/>
+            </otherwise>
+        </choice>
+        <to uri="sql:INSERT INTO ACCOUNT_TRANSACTIONS
+                  (ACCOUNT_ID, TRANSACTION_TYPE, AMOUNT, BALANCE_AFTER, DESCRIPTION, TRANSACTION_AT)
+                  SELECT ACCOUNT_ID, 'INTEREST', BALANCE * 0.00012, BALANCE, 'Daily interest credit',
+                         CURRENT_TIMESTAMP
+                  FROM ACCOUNTS WHERE ACCOUNT_ID = :#${body[ACCOUNT_ID]}"/>
+    </route>
+
+    <!-- Route 3: Low balance alert — cross-service customer notification -->
+    <route id="lowBalanceAlert">
+        <from uri="timer:lowBalanceCheck?period=3600000"/>
+        <to uri="sql:SELECT A.ACCOUNT_ID, A.ACCOUNT_NUMBER, A.BALANCE,
+                  C.CUSTOMER_ID, C.FULL_NAME, C.MOBILE_NUMBER, C.EMAIL
+                  FROM ACCOUNTS A
+                  JOIN CUSTOMERS C ON A.CUSTOMER_ID = C.CUSTOMER_ID
+                  WHERE A.BALANCE &lt; 1000
+                  AND A.STATUS = 'ACTIVE'
+                  AND A.ACCOUNT_TYPE = 'SAVINGS'"/>
+        <split>
+            <simple>${body}</simple>
+            <to uri="direct:sendLowBalanceAlert"/>
+        </split>
+        <log message="Low balance alerts queued for ${header.CamelSqlRowCount} accounts"/>
+    </route>
+
+    <!-- Route 4: Monthly account statement generation -->
+    <route id="monthlyStatementGeneration">
+        <from uri="timer:monthlyStatement?period=2592000000"/>
+        <to uri="sql:SELECT DISTINCT A.ACCOUNT_ID, A.ACCOUNT_NUMBER, A.CUSTOMER_ID,
+                  A.BALANCE, C.EMAIL, C.FULL_NAME
+                  FROM ACCOUNTS A
+                  JOIN CUSTOMERS C ON A.CUSTOMER_ID = C.CUSTOMER_ID
+                  WHERE A.STATUS = 'ACTIVE'"/>
+        <split>
+            <simple>${body}</simple>
+            <to uri="sql:SELECT T.TRANSACTION_ID, T.TRANSACTION_TYPE, T.AMOUNT,
+                      T.BALANCE_AFTER, T.TRANSACTION_AT, T.DESCRIPTION
+                      FROM ACCOUNT_TRANSACTIONS T
+                      WHERE T.ACCOUNT_ID = :#${body[ACCOUNT_ID]}
+                      AND T.TRANSACTION_AT >= DATEADD('MONTH', -1, CURRENT_TIMESTAMP)
+                      ORDER BY T.TRANSACTION_AT DESC"/>
+            <log message="Statement generated for account ${body[ACCOUNT_NUMBER]}"/>
+        </split>
+    </route>
+
+    <!-- Route 5: Dormant account detection — accounts with no transactions in 1 year -->
+    <route id="dormantAccountDetection">
+        <from uri="timer:dormantCheck?period=604800000"/>
+        <to uri="sql:SELECT A.ACCOUNT_ID, A.ACCOUNT_NUMBER, A.CUSTOMER_ID,
+                  A.BALANCE, MAX(T.TRANSACTION_AT) AS LAST_TRANSACTION
+                  FROM ACCOUNTS A
+                  LEFT JOIN ACCOUNT_TRANSACTIONS T ON A.ACCOUNT_ID = T.ACCOUNT_ID
+                  WHERE A.STATUS = 'ACTIVE'
+                  GROUP BY A.ACCOUNT_ID, A.ACCOUNT_NUMBER, A.CUSTOMER_ID, A.BALANCE
+                  HAVING MAX(T.TRANSACTION_AT) IS NULL
+                      OR MAX(T.TRANSACTION_AT) &lt; DATEADD('YEAR', -1, CURRENT_TIMESTAMP)"/>
+        <split>
+            <simple>${body}</simple>
+            <to uri="sql:UPDATE ACCOUNTS SET STATUS = 'DORMANT'
+                      WHERE ACCOUNT_ID = :#${body[ACCOUNT_ID]}"/>
+        </split>
+        <log message="Marked ${header.CamelSqlRowCount} accounts as dormant"/>
+    </route>
+
+    <!-- Route 6: Fraud detection — large transactions cross-service check with PAYMENTS -->
+    <route id="fraudDetectionRoute">
+        <from uri="timer:fraudCheck?period=300000"/>
+        <to uri="sql:SELECT A.ACCOUNT_ID, A.ACCOUNT_NUMBER, A.CUSTOMER_ID,
+                  T.AMOUNT, T.TRANSACTION_AT,
+                  P.PAYMENT_ID, P.BENEFICIARY_ACCOUNT, P.PAYMENT_TYPE
+                  FROM ACCOUNT_TRANSACTIONS T
+                  JOIN ACCOUNTS A ON T.ACCOUNT_ID = A.ACCOUNT_ID
+                  JOIN PAYMENTS P ON A.CUSTOMER_ID = P.CUSTOMER_ID
+                  WHERE T.AMOUNT &gt; 100000
+                  AND T.TRANSACTION_TYPE = 'DEBIT'
+                  AND T.TRANSACTION_AT &gt;= DATEADD('MINUTE', -5, CURRENT_TIMESTAMP)"/>
+        <filter>
+            <simple>${header.CamelSqlRowCount} > 0</simple>
+            <to uri="direct:raiseFraudAlert"/>
+        </filter>
+    </route>
+
+</routes>

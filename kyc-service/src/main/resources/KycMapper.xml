@@ -1,0 +1,106 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+    "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="com.bank.kyc.mapper.KycMapper">
+
+    <!-- Find all KYC records for a customer -->
+    <select id="findByCustomerId" resultType="com.bank.kyc.entity.KycRecord">
+        SELECT KYC_ID, CUSTOMER_ID, PAN_NUMBER, AADHAAR_NUMBER, FULL_NAME,
+               DATE_OF_BIRTH, ADDRESS, VERIFICATION_STATUS, RISK_CATEGORY,
+               VERIFIED_BY, SUBMITTED_AT, VERIFIED_AT, EXPIRY_DATE
+        FROM KYC_RECORDS
+        WHERE CUSTOMER_ID = #{customerId}
+        ORDER BY SUBMITTED_AT DESC
+    </select>
+
+    <!-- Get KYC status with cross-service customer + payment data -->
+    <select id="findKycStatusByPan" resultType="map">
+        SELECT
+            K.KYC_ID,
+            K.PAN_NUMBER,
+            K.FULL_NAME,
+            K.VERIFICATION_STATUS,
+            K.RISK_CATEGORY,
+            K.EXPIRY_DATE,
+            C.CUSTOMER_ID,
+            C.MOBILE_NUMBER,
+            C.EMAIL,
+            C.KYC_STATUS        AS CUSTOMER_KYC_STATUS,
+            C.CREDIT_SCORE,
+            COUNT(P.PAYMENT_ID) AS TOTAL_PAYMENTS,
+            SUM(P.AMOUNT)       AS TOTAL_PAYMENT_AMOUNT
+        FROM KYC_RECORDS K
+        JOIN CUSTOMERS   C ON K.CUSTOMER_ID = C.CUSTOMER_ID
+        LEFT JOIN PAYMENTS P ON K.CUSTOMER_ID = P.CUSTOMER_ID
+                             AND P.STATUS = 'COMPLETED'
+        WHERE K.PAN_NUMBER = #{panNumber}
+        GROUP BY K.KYC_ID, K.PAN_NUMBER, K.FULL_NAME, K.VERIFICATION_STATUS,
+                 K.RISK_CATEGORY, K.EXPIRY_DATE, C.CUSTOMER_ID, C.MOBILE_NUMBER,
+                 C.EMAIL, C.KYC_STATUS, C.CREDIT_SCORE
+    </select>
+
+    <!-- High-risk pending KYC with recent payment activity -->
+    <select id="findHighRiskPendingWithPayments" resultType="map">
+        SELECT
+            K.KYC_ID,
+            K.CUSTOMER_ID,
+            K.PAN_NUMBER,
+            K.FULL_NAME,
+            K.RISK_CATEGORY,
+            K.SUBMITTED_AT,
+            MAX(P.AMOUNT)       AS MAX_PAYMENT_AMOUNT,
+            COUNT(P.PAYMENT_ID) AS RECENT_PAYMENT_COUNT,
+            A.ACCOUNT_NUMBER,
+            A.BALANCE           AS CURRENT_BALANCE
+        FROM KYC_RECORDS K
+        JOIN CUSTOMERS   C  ON K.CUSTOMER_ID = C.CUSTOMER_ID
+        LEFT JOIN PAYMENTS  P  ON K.CUSTOMER_ID = P.CUSTOMER_ID
+                                AND P.INITIATED_AT >= DATEADD('DAY', -30, CURRENT_TIMESTAMP)
+        LEFT JOIN ACCOUNTS  A  ON K.CUSTOMER_ID = A.CUSTOMER_ID
+                                AND A.ACCOUNT_TYPE = 'SAVINGS'
+        WHERE K.VERIFICATION_STATUS = 'PENDING'
+          AND K.RISK_CATEGORY = 'HIGH'
+        GROUP BY K.KYC_ID, K.CUSTOMER_ID, K.PAN_NUMBER, K.FULL_NAME,
+                 K.RISK_CATEGORY, K.SUBMITTED_AT, A.ACCOUNT_NUMBER, A.BALANCE
+        ORDER BY K.SUBMITTED_AT ASC
+    </select>
+
+    <!-- Summary of KYC verifications grouped by risk category -->
+    <select id="findKycSummaryByRiskCategory" resultType="map">
+        SELECT
+            RISK_CATEGORY,
+            COUNT(*)                                                  AS TOTAL_RECORDS,
+            COUNT(CASE WHEN VERIFICATION_STATUS = 'VERIFIED' THEN 1 END) AS VERIFIED_COUNT,
+            COUNT(CASE WHEN VERIFICATION_STATUS = 'PENDING'  THEN 1 END) AS PENDING_COUNT,
+            COUNT(CASE WHEN VERIFICATION_STATUS = 'REJECTED' THEN 1 END) AS REJECTED_COUNT,
+            COUNT(CASE WHEN VERIFICATION_STATUS = 'FLAGGED'  THEN 1 END) AS FLAGGED_COUNT,
+            AVG(DATEDIFF('DAY', SUBMITTED_AT, VERIFIED_AT))          AS AVG_VERIFICATION_DAYS
+        FROM KYC_RECORDS
+        GROUP BY RISK_CATEGORY
+        ORDER BY TOTAL_RECORDS DESC
+    </select>
+
+    <!-- Customers with more than one KYC submission (fraud signal) -->
+    <select id="findCustomersWithMultipleKyc" resultType="map">
+        SELECT
+            K.CUSTOMER_ID,
+            C.FULL_NAME,
+            C.PAN_NUMBER,
+            C.MOBILE_NUMBER,
+            COUNT(K.KYC_ID)  AS KYC_SUBMISSION_COUNT,
+            MAX(K.SUBMITTED_AT) AS LATEST_SUBMISSION,
+            L.LOAN_AMOUNT,
+            L.LOAN_TYPE,
+            L.STATUS         AS LOAN_STATUS
+        FROM KYC_RECORDS K
+        JOIN CUSTOMERS   C ON K.CUSTOMER_ID = C.CUSTOMER_ID
+        LEFT JOIN LOAN_APPLICATIONS L ON K.CUSTOMER_ID = L.CUSTOMER_ID
+                                      AND L.STATUS IN ('PENDING', 'APPROVED')
+        GROUP BY K.CUSTOMER_ID, C.FULL_NAME, C.PAN_NUMBER, C.MOBILE_NUMBER,
+                 L.LOAN_AMOUNT, L.LOAN_TYPE, L.STATUS
+        HAVING COUNT(K.KYC_ID) > 1
+        ORDER BY KYC_SUBMISSION_COUNT DESC
+    </select>
+
+</mapper>

@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.20.xsd">
+
+    <changeSet id="1" author="kyc-service">
+        <createTable tableName="KYC_RECORDS">
+            <column name="KYC_ID"              type="BIGINT" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="CUSTOMER_ID"         type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="PAN_NUMBER"          type="VARCHAR(10)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="AADHAAR_NUMBER"      type="VARCHAR(12)">
+                <constraints unique="true"/>
+            </column>
+            <column name="FULL_NAME"           type="VARCHAR(100)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="DATE_OF_BIRTH"       type="DATE"/>
+            <column name="ADDRESS"             type="VARCHAR(500)"/>
+            <column name="VERIFICATION_STATUS" type="VARCHAR(20)" defaultValue="PENDING"/>
+            <column name="RISK_CATEGORY"       type="VARCHAR(20)" defaultValue="LOW"/>
+            <column name="VERIFIED_BY"         type="VARCHAR(50)"/>
+            <column name="SUBMITTED_AT"        type="TIMESTAMP" defaultValueComputed="CURRENT_TIMESTAMP"/>
+            <column name="VERIFIED_AT"         type="TIMESTAMP"/>
+            <column name="EXPIRY_DATE"         type="DATE"/>
+        </createTable>
+
+        <createIndex tableName="KYC_RECORDS" indexName="idx_kyc_customer">
+            <column name="CUSTOMER_ID"/>
+        </createIndex>
+        <createIndex tableName="KYC_RECORDS" indexName="idx_kyc_pan">
+            <column name="PAN_NUMBER"/>
+        </createIndex>
+        <createIndex tableName="KYC_RECORDS" indexName="idx_kyc_status">
+            <column name="VERIFICATION_STATUS"/>
+        </createIndex>
+    </changeSet>
+
+    <changeSet id="2" author="kyc-service">
+        <createTable tableName="KYC_DOCUMENTS">
+            <column name="DOCUMENT_ID"    type="BIGINT" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="KYC_ID"         type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="DOCUMENT_TYPE"  type="VARCHAR(30)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="DOCUMENT_NUMBER" type="VARCHAR(50)"/>
+            <column name="FILE_PATH"      type="VARCHAR(500)"/>
+            <column name="VERIFIED"       type="BOOLEAN" defaultValueBoolean="false"/>
+            <column name="UPLOADED_AT"    type="TIMESTAMP" defaultValueComputed="CURRENT_TIMESTAMP"/>
+        </createTable>
+
+        <createIndex tableName="KYC_DOCUMENTS" indexName="idx_kycdoc_kyc">
+            <column name="KYC_ID"/>
+        </createIndex>
+    </changeSet>
+
+    <changeSet id="3" author="kyc-service">
+        <createTable tableName="KYC_AUDIT_LOG">
+            <column name="LOG_ID"      type="BIGINT" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="KYC_ID"      type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="ACTION"      type="VARCHAR(50)"/>
+            <column name="OLD_STATUS"  type="VARCHAR(20)"/>
+            <column name="NEW_STATUS"  type="VARCHAR(20)"/>
+            <column name="PERFORMED_BY" type="VARCHAR(50)"/>
+            <column name="ACTION_AT"   type="TIMESTAMP" defaultValueComputed="CURRENT_TIMESTAMP"/>
+        </createTable>
+
+        <createIndex tableName="KYC_AUDIT_LOG" indexName="idx_kycaudit_kyc">
+            <column name="KYC_ID"/>
+        </createIndex>
+    </changeSet>
+
+</databaseChangeLog>

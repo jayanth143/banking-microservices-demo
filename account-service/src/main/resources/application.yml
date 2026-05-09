@@ -1,0 +1,41 @@
+server:
+  port: 8085
+
+spring:
+  application:
+    name: account-service
+  datasource:
+    url: jdbc:h2:mem:accountdb;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE
+    driver-class-name: org.h2.Driver
+    username: sa
+    password:
+  h2:
+    console:
+      enabled: true
+      path: /h2-console
+  jdbc:
+    template:
+      query-timeout: 30
+  sql:
+    init:
+      mode: always
+      schema-locations: classpath:db/V1__create_account_tables.sql
+
+camel:
+  springboot:
+    main-run-controller: true
+  component:
+    sql:
+      data-source: '#dataSource'
+  routes-include-pattern: classpath:camel/*.xml
+
+springdoc:
+  api-docs:
+    path: /api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+
+logging:
+  level:
+    com.bank.account: DEBUG
+    org.apache.camel: INFO

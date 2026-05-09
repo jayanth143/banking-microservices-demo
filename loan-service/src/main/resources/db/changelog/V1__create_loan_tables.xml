@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                   http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.20.xsd">
+
+    <changeSet id="1" author="bank-dev">
+        <createTable tableName="LOAN_APPLICATIONS">
+            <column name="LOAN_ID"        type="BIGINT" autoIncrement="true"><constraints primaryKey="true" nullable="false"/></column>
+            <column name="CUSTOMER_ID"    type="BIGINT"><constraints nullable="false"/></column>
+            <column name="PAN_NUMBER"     type="VARCHAR(10)"><constraints nullable="false"/></column>
+            <column name="IFSC_CODE"      type="VARCHAR(11)"><constraints nullable="false"/></column>
+            <column name="LOAN_AMOUNT"    type="DECIMAL(15,2)"><constraints nullable="false"/></column>
+            <column name="LOAN_TYPE"      type="VARCHAR(20)"><constraints nullable="false"/></column>
+            <column name="TENURE_MONTHS"  type="INT"><constraints nullable="false"/></column>
+            <column name="INTEREST_RATE"  type="DECIMAL(5,2)"/>
+            <column name="STATUS"         type="VARCHAR(20)" defaultValue="PENDING"/>
+            <column name="APPLIED_DATE"   type="DATE"/>
+            <column name="ACCOUNT_NUMBER" type="VARCHAR(20)"/>
+            <column name="CREATED_AT"     type="TIMESTAMP" defaultValueComputed="CURRENT_TIMESTAMP"/>
+            <column name="UPDATED_AT"     type="TIMESTAMP"/>
+        </createTable>
+    </changeSet>
+
+    <changeSet id="2" author="bank-dev">
+        <createIndex tableName="LOAN_APPLICATIONS" indexName="idx_loan_customer">
+            <column name="CUSTOMER_ID"/>
+        </createIndex>
+        <createIndex tableName="LOAN_APPLICATIONS" indexName="idx_loan_pan">
+            <column name="PAN_NUMBER"/>
+        </createIndex>
+        <createIndex tableName="LOAN_APPLICATIONS" indexName="idx_loan_status">
+            <column name="STATUS"/>
+        </createIndex>
+    </changeSet>
+
+    <changeSet id="3" author="bank-dev">
+        <createTable tableName="LOAN_EMI_SCHEDULE">
+            <column name="EMI_ID"       type="BIGINT" autoIncrement="true"><constraints primaryKey="true" nullable="false"/></column>
+            <column name="LOAN_ID"      type="BIGINT"><constraints nullable="false"/></column>
+            <column name="EMI_NUMBER"   type="INT"><constraints nullable="false"/></column>
+            <column name="DUE_DATE"     type="DATE"><constraints nullable="false"/></column>
+            <column name="EMI_AMOUNT"   type="DECIMAL(15,2)"><constraints nullable="false"/></column>
+            <column name="PRINCIPAL"    type="DECIMAL(15,2)"/>
+            <column name="INTEREST"     type="DECIMAL(15,2)"/>
+            <column name="STATUS"       type="VARCHAR(20)" defaultValue="PENDING"/>
+            <column name="PAID_DATE"    type="DATE"/>
+        </createTable>
+    </changeSet>
+
+</databaseChangeLog>
