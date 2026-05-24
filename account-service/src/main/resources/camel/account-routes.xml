@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<routes xmlns="http://camel.apache.org/schema/spring">
+<routes>
 
     <!-- Route 1: Daily interest calculation for savings accounts -->
     <route id="dailyInterestCalculation">
@@ -36,16 +36,14 @@
                   FROM ACCOUNTS WHERE ACCOUNT_ID = :#${body[ACCOUNT_ID]}"/>
     </route>
 
-    <!-- Route 3: Low balance alert — cross-service customer notification -->
+    <!-- Route 3: Low balance alert — accounts with balance below threshold -->
     <route id="lowBalanceAlert">
         <from uri="timer:lowBalanceCheck?period=3600000"/>
-        <to uri="sql:SELECT A.ACCOUNT_ID, A.ACCOUNT_NUMBER, A.BALANCE,
-                  C.CUSTOMER_ID, C.FULL_NAME, C.MOBILE_NUMBER, C.EMAIL
-                  FROM ACCOUNTS A
-                  JOIN CUSTOMERS C ON A.CUSTOMER_ID = C.CUSTOMER_ID
-                  WHERE A.BALANCE &lt; 1000
-                  AND A.STATUS = 'ACTIVE'
-                  AND A.ACCOUNT_TYPE = 'SAVINGS'"/>
+        <to uri="sql:SELECT ACCOUNT_ID, ACCOUNT_NUMBER, CUSTOMER_ID, BALANCE
+                  FROM ACCOUNTS
+                  WHERE BALANCE &lt; 1000
+                  AND STATUS = 'ACTIVE'
+                  AND ACCOUNT_TYPE = 'SAVINGS'"/>
         <split>
             <simple>${body}</simple>
             <to uri="direct:sendLowBalanceAlert"/>
@@ -56,11 +54,9 @@
     <!-- Route 4: Monthly account statement generation -->
     <route id="monthlyStatementGeneration">
         <from uri="timer:monthlyStatement?period=2592000000"/>
-        <to uri="sql:SELECT DISTINCT A.ACCOUNT_ID, A.ACCOUNT_NUMBER, A.CUSTOMER_ID,
-                  A.BALANCE, C.EMAIL, C.FULL_NAME
-                  FROM ACCOUNTS A
-                  JOIN CUSTOMERS C ON A.CUSTOMER_ID = C.CUSTOMER_ID
-                  WHERE A.STATUS = 'ACTIVE'"/>
+        <to uri="sql:SELECT ACCOUNT_ID, ACCOUNT_NUMBER, CUSTOMER_ID, BALANCE
+                  FROM ACCOUNTS
+                  WHERE STATUS = 'ACTIVE'"/>
         <split>
             <simple>${body}</simple>
             <to uri="sql:SELECT T.TRANSACTION_ID, T.TRANSACTION_TYPE, T.AMOUNT,
@@ -92,15 +88,13 @@
         <log message="Marked ${header.CamelSqlRowCount} accounts as dormant"/>
     </route>
 
-    <!-- Route 6: Fraud detection — large transactions cross-service check with PAYMENTS -->
+    <!-- Route 6: Fraud detection — large debit transactions in recent window -->
     <route id="fraudDetectionRoute">
         <from uri="timer:fraudCheck?period=300000"/>
         <to uri="sql:SELECT A.ACCOUNT_ID, A.ACCOUNT_NUMBER, A.CUSTOMER_ID,
-                  T.AMOUNT, T.TRANSACTION_AT,
-                  P.PAYMENT_ID, P.BENEFICIARY_ACCOUNT, P.PAYMENT_TYPE
+                  T.AMOUNT, T.TRANSACTION_AT
                   FROM ACCOUNT_TRANSACTIONS T
                   JOIN ACCOUNTS A ON T.ACCOUNT_ID = A.ACCOUNT_ID
-                  JOIN PAYMENTS P ON A.CUSTOMER_ID = P.CUSTOMER_ID
                   WHERE T.AMOUNT &gt; 100000
                   AND T.TRANSACTION_TYPE = 'DEBIT'
                   AND T.TRANSACTION_AT &gt;= DATEADD('MINUTE', -5, CURRENT_TIMESTAMP)"/>

@@ -12,7 +12,9 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.sql.PreparedStatement;
 import java.sql.Statement;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.Period;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -26,7 +28,16 @@ public class AccountService {
 
     @Transactional
     public Account openAccount(AccountRequest request) {
-        // Static SQL — extractable
+        // MAS requirement: account holder must be at least 18 years old
+        if (request.getDateOfBirth() != null) {
+            int age = Period.between(request.getDateOfBirth(), LocalDate.now()).getYears();
+            if (age < 18)
+                throw new IllegalArgumentException("Customer must be at least 18 years old to open an account (MAS requirement)");
+        }
+        // MAS AML: flag PEP accounts for enhanced due diligence (business rule)
+        if (Boolean.TRUE.equals(request.getIsPoliticallyExposedPerson()))
+            throw new IllegalStateException("PEP accounts require in-branch enhanced due diligence — cannot open online");
+
         String accountNumber = generateAccountNumber(request.getAccountType());
         KeyHolder keyHolder = new GeneratedKeyHolder();
         jdbcTemplate.update(con -> {
@@ -39,11 +50,12 @@ public class AccountService {
             ps.setString(3, request.getAccountType());
             ps.setBigDecimal(4, request.getInitialDeposit() != null ? request.getInitialDeposit() : BigDecimal.ZERO);
             ps.setString(5, request.getCurrency());
-            ps.setString(6, request.getIfscCode());
+            ps.setString(6, request.getBankBic());
             return ps;
         }, keyHolder);
 
-        return getAccount(keyHolder.getKey().longValue());
+        Number key = (Number) keyHolder.getKeys().get("ACCOUNT_ID");
+        return getAccount(key.longValue());
     }
 
     public Account getAccount(Long accountId) {
@@ -116,15 +128,16 @@ public class AccountService {
             "ORDER BY T.TRANSACTION_AT DESC", accountId, days);
     }
 
-    public Map<String, Object> getBalanceSummaryByIfsc(String ifscCode) {
-        // Static SQL — aggregate cross-service
+    public Map<String, Object> getBalanceSummaryByBic(String bankBic) {
+        // Static SQL — aggregate balance by Singapore branch BIC
         List<Map<String, Object>> result = jdbcTemplate.queryForList(
-            "SELECT A.IFSC_CODE, COUNT(*) AS TOTAL_ACCOUNTS, " +
+            "SELECT A.IFSC_CODE AS BANK_BIC, COUNT(*) AS TOTAL_ACCOUNTS, " +
             "SUM(A.BALANCE) AS TOTAL_BALANCE, AVG(A.BALANCE) AS AVG_BALANCE, " +
             "COUNT(CASE WHEN A.ACCOUNT_TYPE = 'SAVINGS' THEN 1 END) AS SAVINGS_COUNT, " +
-            "COUNT(CASE WHEN A.ACCOUNT_TYPE = 'CURRENT' THEN 1 END) AS CURRENT_COUNT " +
+            "COUNT(CASE WHEN A.ACCOUNT_TYPE = 'CURRENT' THEN 1 END) AS CURRENT_COUNT, " +
+            "COUNT(CASE WHEN A.ACCOUNT_TYPE = 'FIXED_DEPOSIT' THEN 1 END) AS FD_COUNT " +
             "FROM ACCOUNTS A WHERE A.IFSC_CODE = ? AND A.STATUS = 'ACTIVE' " +
-            "GROUP BY A.IFSC_CODE", ifscCode);
+            "GROUP BY A.IFSC_CODE", bankBic);
         return result.isEmpty() ? Map.of() : result.get(0);
     }
 
@@ -155,14 +168,6 @@ public class AccountService {
         return jdbcTemplate.queryForList(sql.toString(), params.toArray());
     }
 
-    @Transactional
-    public Account closeAccount(Long accountId) {
-        jdbcTemplate.update(
-            "UPDATE ACCOUNTS SET STATUS = 'CLOSED', CLOSED_AT = CURRENT_TIMESTAMP " +
-            "WHERE ACCOUNT_ID = ?", accountId);
-        return getAccount(accountId);
-    }
-
     private Account mapRowToAccount(Map<String, Object> row) {
         Account a = new Account();
         a.setAccountId(((Number) row.get("ACCOUNT_ID")).longValue());
@@ -176,14 +181,28 @@ public class AccountService {
         return a;
     }
 
+    @Transactional
+    public Account closeAccount(Long accountId) {
+        // Business rule: account must have zero balance before closure
+        Account account = getAccount(accountId);
+        if (account.getBalance() != null && account.getBalance().compareTo(BigDecimal.ZERO) != 0)
+            throw new IllegalStateException("Account cannot be closed — please withdraw remaining balance of "
+                + account.getCurrency() + " " + account.getBalance() + " first");
+
+        jdbcTemplate.update(
+            "UPDATE ACCOUNTS SET STATUS = 'CLOSED', CLOSED_AT = CURRENT_TIMESTAMP " +
+            "WHERE ACCOUNT_ID = ?", accountId);
+        return getAccount(accountId);
+    }
+
     private String generateAccountNumber(String accountType) {
         String prefix = switch (accountType) {
-            case "SAVINGS" -> "SB";
-            case "CURRENT" -> "CA";
-            case "SALARY"  -> "SA";
-            case "NRI"     -> "NR";
-            case "FD"      -> "FD";
-            default        -> "AC";
+            case "SAVINGS"        -> "SB";
+            case "CURRENT"        -> "CA";
+            case "FIXED_DEPOSIT"  -> "FD";
+            case "MULTIPLIER"     -> "MU";
+            case "PAYNOW_LINKED"  -> "PN";
+            default               -> "AC";
         };
         return prefix + System.currentTimeMillis() + UUID.randomUUID().toString().substring(0, 4).toUpperCase();
     }

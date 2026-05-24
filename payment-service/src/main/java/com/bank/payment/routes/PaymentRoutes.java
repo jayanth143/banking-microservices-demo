@@ -30,23 +30,20 @@ public class PaymentRoutes extends RouteBuilder {
                 "WHERE PAYMENT_ID = :#paymentId")
             .log("Payment ${header.paymentId} status updated to ${header.status}");
 
-        // Route 4: High-value payment alert (PAN required above 50000)
+        // Route 4: High-value payment alert (flag payments >= 50000 for PAN verification)
         from("direct:highValueCheck")
             .choice()
                 .when(simple("${header.amount} >= 50000"))
-                    .to("sql:SELECT PAN_NUMBER FROM CUSTOMERS " +
-                        "WHERE CUSTOMER_ID = :#customerId")
-                    .log("High value payment - PAN verification required")
+                    .log("High value payment ${header.paymentId} (${header.amount}) - PAN verification required")
                 .otherwise()
-                    .log("Standard payment - no PAN required");
+                    .log("Standard payment ${header.paymentId} - no PAN required");
 
-        // Route 5: Daily reconciliation — cross PAYMENTS with ACCOUNTS
+        // Route 5: Daily reconciliation of completed payments
         from("timer:dailyReconciliation?period=86400000")
-            .to("sql:SELECT P.PAYMENT_ID, P.AMOUNT, A.BALANCE " +
-                "FROM PAYMENTS P JOIN ACCOUNTS A " +
-                "ON P.SENDER_ACCOUNT = A.ACCOUNT_NUMBER " +
-                "WHERE P.STATUS = 'COMPLETED' " +
-                "AND DATE(P.COMPLETED_AT) = CURRENT_DATE")
-            .log("Daily reconciliation fetched ${header.CamelSqlRowCount} records");
+            .to("sql:SELECT PAYMENT_ID, SENDER_ACCOUNT, AMOUNT, STATUS " +
+                "FROM PAYMENTS " +
+                "WHERE STATUS = 'COMPLETED' " +
+                "AND DATE(COMPLETED_AT) = CURRENT_DATE")
+            .log("Daily reconciliation fetched ${header.CamelSqlRowCount} completed payments");
     }
 }

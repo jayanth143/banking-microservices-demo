@@ -30,6 +30,12 @@ camel:
     sql:
       data-source: '#dataSource'
 
+services:
+  customer:
+    url: http://localhost:8082
+  account:
+    url: http://localhost:8085
+
 springdoc:
   api-docs:
     path: /api-docs
