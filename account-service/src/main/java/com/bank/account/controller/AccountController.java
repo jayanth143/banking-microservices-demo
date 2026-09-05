@@ -21,7 +21,7 @@ import java.util.Map;
 @RestController
 @RequestMapping("/api/v1/accounts")
 @RequiredArgsConstructor
-@Validated
+//@Validated
 @Tag(name = "Account Management", description = "APIs for opening and managing bank accounts (Singapore operations)")
 public class AccountController {
 
@@ -70,7 +70,7 @@ public class AccountController {
                description = "Credits the account. Amount must be positive and not exceed SGD 20,000 " +
                              "for cash deposits (MAS cash reporting threshold).")
     @ApiResponse(responseCode = "200", description = "Deposit successful")
-    @ApiResponse(responseCode = "400", description = "Invalid amount")
+    //@ApiResponse(responseCode = "400", description = "Invalid amount")
     public ResponseEntity<Account> deposit(
             @PathVariable @Positive Long accountId,
             @RequestParam
@@ -113,7 +113,7 @@ public class AccountController {
     @Operation(summary = "Get balance summary by bank BIC",
                description = "Returns aggregate balance and account count for all active accounts under a Singapore branch BIC.")
     @ApiResponse(responseCode = "200", description = "Summary retrieved")
-    @ApiResponse(responseCode = "404", description = "No active accounts found for this BIC")
+    //@ApiResponse(responseCode = "404", description = "No active accounts found for this BIC")
     public ResponseEntity<Map<String, Object>> getBalanceSummaryByBic(
             @Parameter(description = "Singapore bank BIC code (e.g. DBSSSGSG)")
             @PathVariable
